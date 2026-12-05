@@ -55,6 +55,12 @@ services:
       # stays off until MAIL_ARES_PASSWORD is set in .env.prod.
       MAIL_ARES_PASSWORD: ${MAIL_ARES_PASSWORD:-}
       MAIL_ARES_REPLY_TO: ${MAIL_ARES_REPLY_TO:-}
+      # Outgoing email for Noble (accounts@genomicslab.in on GoDaddy). Off until
+      # MAIL_NOBLE_PASSWORD is set in .env.prod. MAIL_NOBLE_HOST overrides the
+      # default server, smtpout.secureserver.net.
+      MAIL_NOBLE_PASSWORD: ${MAIL_NOBLE_PASSWORD:-}
+      MAIL_NOBLE_HOST: ${MAIL_NOBLE_HOST:-}
+      MAIL_NOBLE_REPLY_TO: ${MAIL_NOBLE_REPLY_TO:-}
     ports:
       - "${PHP_HOST_PORT:-8090}:80"
     volumes:

@@ -185,7 +185,7 @@ export default function OnboardingQueue() {
         open={inviting}
         onClose={() => !sending && setInviting(false)}
         title="Email the onboarding form"
-        description={`Sent from ${mail?.from ?? 'the portal mailbox'}. Replies to that address are not read.`}
+        description={`Sent from ${mail?.from ?? 'the portal mailbox'}.${mail?.noReply === false ? '' : ' Replies to that address are not read.'}`}
       >
         <form onSubmit={sendInvite} className="space-y-4">
           <Field label="Email address" required>

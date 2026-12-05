@@ -157,7 +157,7 @@ function onboarding_invite_email(array $entity, string $url, string $name): arra
         . "Welcome to $company. $lead\n\n"
         . "$url\n\n"
         . "$docs\n\n"
-        . "$help This is an automated message from an unattended mailbox.\n\n"
+        . $help . ((mail_settings($entity['id'])['no_reply'] ?? true) ? ' This is an automated message from an unattended mailbox.' : '') . "\n\n"
         . "{$entity['legal_name']}\n";
     $html = mail_layout($entity['id'], [
         'heading'    => $first !== '' ? "Welcome to $company, $first" : "Welcome to $company",
@@ -179,7 +179,7 @@ function route_onboarding_invite(string $method, array $segments): void {
     $entityId = resolve_entity($user);
     $m = mail_settings($entityId);
 
-    if ($method === 'GET') json_response(['enabled' => $m !== null, 'from' => $m['from'] ?? null]);
+    if ($method === 'GET') json_response(['enabled' => $m !== null, 'from' => $m['from'] ?? null, 'noReply' => $m['no_reply'] ?? null]);
 
     if (!$m) json_error('Email is not set up for this portal yet', 409);
     $b = json_body();

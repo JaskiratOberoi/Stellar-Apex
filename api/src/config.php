@@ -5,6 +5,25 @@
 //   3. built-in dev defaults
 // So the SAME code runs on Hostinger (config.php) and in Docker (env) unchanged.
 
+// One entity's mailbox settings from MAIL_<CODE>_* environment variables.
+// docker-compose passes unset variables as empty strings, so empty counts as unset.
+function mail_env(string $code, string $defaultUser, string $defaultName, string $defaultHost = 'smtp.hostinger.com'): array {
+    $env = function (string $k, $default = null) use ($code) {
+        $v = getenv("MAIL_{$code}_$k");
+        return ($v !== false && $v !== '') ? $v : $default;
+    };
+    return [
+        'host'      => $env('HOST', $defaultHost),
+        'port'      => (int) $env('PORT', 465),
+        'secure'    => $env('SECURE'),   // ssl | tls | none; default follows the port (465 ssl, else tls)
+        'user'      => $env('USER', $defaultUser),
+        'pass'      => $env('PASSWORD', ''),
+        'from_name' => $env('FROM_NAME', $defaultName),
+        'reply_to'  => $env('REPLY_TO'),
+        'no_reply'  => $env('NO_REPLY'), // 1 | 0; default: guessed from the address (no-reply@… is unattended)
+    ];
+}
+
 function app_config(): array {
     static $cfg = null;
     if ($cfg !== null) return $cfg;
@@ -36,17 +55,11 @@ function app_config(): array {
         // to the first CORS_ORIGIN (the frontend origin in a cross-origin deploy).
         'app_url'     => rtrim($env('APP_URL', trim(explode(',', (string) $env('CORS_ORIGIN', ''))[0])), '/'),
         // Outgoing email, one mailbox per entity (see src/mail.php). An entity
-        // is switched on by giving it a password: MAIL_ARES_PASSWORD etc.
+        // is switched on by giving it a password: MAIL_ARES_PASSWORD, MAIL_NOBLE_PASSWORD.
         'mail' => [
-            'ares' => [
-                'host'      => $env('MAIL_ARES_HOST', 'smtp.hostinger.com'),
-                'port'      => (int) $env('MAIL_ARES_PORT', 465),
-                'secure'    => $env('MAIL_ARES_SECURE'), // ssl | tls | none; default follows the port
-                'user'      => $env('MAIL_ARES_USER', 'no-reply@ares-labs.com'),
-                'pass'      => $env('MAIL_ARES_PASSWORD', ''),
-                'from_name' => $env('MAIL_ARES_FROM_NAME', 'Ares Labs'),
-                'reply_to'  => $env('MAIL_ARES_REPLY_TO'),
-            ],
+            'ares'  => mail_env('ARES', 'no-reply@ares-labs.com', 'Ares Labs'),
+            // genomicslab.in mail is on GoDaddy (MX and SPF point at secureserver.net).
+            'noble' => mail_env('NOBLE', 'accounts@genomicslab.in', 'Noble Diagnostics', 'smtpout.secureserver.net'),
         ],
     ];
 

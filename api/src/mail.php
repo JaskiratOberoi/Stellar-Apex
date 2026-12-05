@@ -19,6 +19,11 @@ function mail_settings(string $entity): ?array {
     $m['secure']    = $m['secure'] ?? ($m['port'] === 465 ? 'ssl' : 'tls');
     $m['from']      = $m['from'] ?? $m['user'];
     $m['from_name'] = $m['from_name'] ?? '';
+    // Unattended mailbox? Says so in the footer. Guessed from the address unless MAIL_<CODE>_NO_REPLY is set.
+    $nr = $m['no_reply'] ?? null;
+    $m['no_reply'] = ($nr === null || $nr === '')
+        ? (bool) preg_match('/^(no|do-?not)[-_.]?reply@/i', $m['from'])
+        : in_array(strtolower((string) $nr), ['1', 'true', 'yes', 'on'], true);
     return $m;
 }
 
@@ -86,6 +91,23 @@ const MAIL_THEMES = [
         'heading' => '#f7efd9',
         'text'    => '#d6cbb0',
         'muted'   => '#8f8263',
+        'scheme'  => 'dark',
+    ],
+    'noble' => [
+        'name'    => 'Noble Diagnostics',
+        'legal'   => 'Qugen Pathlabs Pvt. Ltd.',
+        'logo'    => '/brand/noble-full.png', // 580 x 215, indigo on white
+        'logo_w'  => 151,
+        'logo_h'  => 56,
+        'page'    => '#ffffff', // the logo file has a solid white background
+        'card'    => '#f6f6fc',
+        'line'    => '#dcdcec',
+        'accent'  => '#3b3897',
+        'on_accent' => '#ffffff',
+        'heading' => '#1b1a45',
+        'text'    => '#3d3d57',
+        'muted'   => '#77778f',
+        'scheme'  => 'light',
     ],
 ];
 const MAIL_THEME_PLAIN = [
@@ -143,7 +165,11 @@ function mail_layout(string $entity, array $c): string {
         $body .= '<p style="margin:0;' . $font . 'font-size:13px;line-height:20px;color:' . $t['muted'] . ';">' . nl2br($e($c['note'])) . '</p>';
     }
 
-    $dark = $t['page'] === MAIL_THEMES['ares']['page'] ? 'dark' : 'light';
+    $dark = $t['scheme'] ?? 'light';
+    $ms = mail_settings($entity);
+    $foot = ($ms === null || $ms['no_reply'])
+        ? 'This is an automated message from an unattended mailbox. Please do not reply to it.'
+        : 'This is an automated message from the ' . $e($t['name']) . ' HR portal.';
     return '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">'
         . '<meta name="viewport" content="width=device-width,initial-scale=1">'
         . '<meta name="color-scheme" content="' . $dark . '"><meta name="supported-color-schemes" content="' . $dark . '">'
@@ -162,7 +188,7 @@ function mail_layout(string $entity, array $c): string {
         // footer
         . '<tr><td align="center" style="padding:22px 16px 8px;' . $font . 'font-size:12px;line-height:19px;color:' . $t['muted'] . ';">'
         . '<span style="color:' . $t['accent'] . ';font-weight:600;letter-spacing:1px;">' . $e($t['legal']) . '</span><br>'
-        . 'This is an automated message from an unattended mailbox. Please do not reply to it.'
+        . $foot
         . '</td></tr>'
         . '</table></td></tr></table></body></html>';
 }
