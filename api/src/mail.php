@@ -99,14 +99,17 @@ const MAIL_THEMES = [
         'logo'    => '/brand/noble-full.png', // 580 x 215, indigo on white
         'logo_w'  => 151,
         'logo_h'  => 56,
-        'page'    => '#ffffff', // the logo file has a solid white background
-        'card'    => '#f6f6fc',
+        'logo_in_card' => true,  // the logo file has a solid white background, so it sits on the white card
+        'page'    => '#211f5e',  // deep indigo, the counterpart of Ares black
+        'card'    => '#ffffff',
         'line'    => '#dcdcec',
         'accent'  => '#3b3897',
         'on_accent' => '#ffffff',
         'heading' => '#1b1a45',
         'text'    => '#3d3d57',
         'muted'   => '#77778f',
+        'foot'    => '#b4b3df',  // footer text, on the page colour
+        'foot_accent' => '#ffffff',
         'scheme'  => 'light',
     ],
 ];
@@ -166,6 +169,7 @@ function mail_layout(string $entity, array $c): string {
     }
 
     $dark = $t['scheme'] ?? 'light';
+    $inCard = !empty($t['logo_in_card']);
     $ms = mail_settings($entity);
     $foot = ($ms === null || $ms['no_reply'])
         ? 'This is an automated message from an unattended mailbox. Please do not reply to it.'
@@ -178,16 +182,19 @@ function mail_layout(string $entity, array $c): string {
         . (!empty($c['preheader']) ? '<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:' . $t['page'] . ';">' . $e($c['preheader']) . '</div>' : '')
         . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="' . $t['page'] . '" style="background:' . $t['page'] . ';"><tr><td align="center" style="padding:32px 16px;">'
         . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;">'
-        // logo
-        . '<tr><td align="center" style="padding:8px 0 26px;">' . $header . '</td></tr>'
+        // logo: above the card, or as the card's own header band
+        . ($inCard ? '<tr><td style="height:8px;line-height:8px;font-size:0;">&nbsp;</td></tr>'
+                   : '<tr><td align="center" style="padding:8px 0 26px;">' . $header . '</td></tr>')
         // card
-        . '<tr><td bgcolor="' . $t['card'] . '" style="background:' . $t['card'] . ';border:1px solid ' . $t['line'] . ';border-top:3px solid ' . $t['accent'] . ';border-radius:12px;padding:34px 32px 30px;">'
+        . '<tr><td bgcolor="' . $t['card'] . '" style="background:' . $t['card'] . ';border:1px solid ' . $t['line'] . ';border-top:3px solid ' . $t['accent'] . ';border-radius:12px;padding:' . ($inCard ? '26px' : '34px') . ' 32px 30px;">'
+        . ($inCard ? '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 26px;"><tr>'
+                . '<td align="center" style="padding:0 0 22px;border-bottom:1px solid ' . $t['line'] . ';">' . $header . '</td></tr></table>' : '')
         . (!empty($c['heading']) ? '<h1 style="margin:0 0 18px;' . $font . 'font-size:23px;line-height:30px;font-weight:700;color:' . $t['heading'] . ';">' . $e($c['heading']) . '</h1>' : '')
         . $body
         . '</td></tr>'
         // footer
-        . '<tr><td align="center" style="padding:22px 16px 8px;' . $font . 'font-size:12px;line-height:19px;color:' . $t['muted'] . ';">'
-        . '<span style="color:' . $t['accent'] . ';font-weight:600;letter-spacing:1px;">' . $e($t['legal']) . '</span><br>'
+        . '<tr><td align="center" style="padding:22px 16px 8px;' . $font . 'font-size:12px;line-height:19px;color:' . ($t['foot'] ?? $t['muted']) . ';">'
+        . '<span style="color:' . ($t['foot_accent'] ?? $t['accent']) . ';font-weight:600;letter-spacing:1px;">' . $e($t['legal']) . '</span><br>'
         . $foot
         . '</td></tr>'
         . '</table></td></tr></table></body></html>';
