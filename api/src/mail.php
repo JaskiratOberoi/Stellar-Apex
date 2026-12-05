@@ -99,17 +99,14 @@ const MAIL_THEMES = [
         'logo'    => '/brand/noble-full.png', // 580 x 215, indigo on white
         'logo_w'  => 151,
         'logo_h'  => 56,
-        'logo_in_card' => true,  // the logo file has a solid white background, so it sits on the white card
-        'page'    => '#211f5e',  // deep indigo, the counterpart of Ares black
-        'card'    => '#ffffff',
-        'line'    => '#dcdcec',
+        'page'    => '#ffffff',  // white throughout: the logo file has a solid white background
+        'card'    => '#f4f4fb',
+        'line'    => '#d9d8ee',
         'accent'  => '#3b3897',
         'on_accent' => '#ffffff',
         'heading' => '#1b1a45',
         'text'    => '#3d3d57',
         'muted'   => '#77778f',
-        'foot'    => '#b4b3df',  // footer text, on the page colour
-        'foot_accent' => '#ffffff',
         'scheme'  => 'light',
     ],
 ];
