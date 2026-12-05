@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { ArrowLeft, ArrowRight, Check, IdentificationCard, PencilSimple, UserPlus } from '@phosphor-icons/react'
@@ -87,6 +87,23 @@ export default function AddEmployee() {
     setF(fromEmployee(existing))
     setSeeded(true)
   }
+
+  // A submission that carries typed Aadhaar/PAN numbers: fetch them in full
+  // (the queue only holds masks; the fetch is audited) and pre-fill, without
+  // overwriting anything already typed here.
+  const submissionId = submission?.aadhaar || submission?.pan ? submission.id : null
+  useEffect(() => {
+    if (!submissionId) return
+    let live = true
+    apiFetch(`/onboarding/${submissionId}/ids`, { entity: entity.id })
+      .then((ids) => {
+        if (live) setF((prev) => ({ ...prev, aadhaar: prev.aadhaar || ids.aadhaar || '', pan: prev.pan || ids.pan || '' }))
+      })
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [submissionId, entity.id])
 
   const set = (k) => (ev) => setF((prev) => ({ ...prev, [k]: ev.target.value }))
   const code = useMemo(() => existing?.code ?? nextCode(entity.code), [existing, entity.code, nextCode])

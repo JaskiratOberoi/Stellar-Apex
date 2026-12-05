@@ -276,11 +276,15 @@ export default function OnboardingQueue() {
                       <div className="flex flex-col gap-0.5 text-[11.5px]">
                         <span className="inline-flex items-center gap-1.5">
                           <span className="text-ink-faint w-14">Aadhaar</span>
+                          {s.aadhaar && <span className="font-mono text-ink-soft">{s.aadhaar}</span>}
+                          {!s.aadhaar && !s.photos?.aadhaarFront && !s.photos?.aadhaarBack && <span className="text-ink-faint">—</span>}
                           {s.photos?.aadhaarFront && <PhotoButton id={s.id} name={s.name} which="aadhaar_front" label="Front" />}
                           {s.photos?.aadhaarBack && <PhotoButton id={s.id} name={s.name} which="aadhaar_back" label="Back" />}
                         </span>
                         <span className="inline-flex items-center gap-1.5">
                           <span className="text-ink-faint w-14">PAN</span>
+                          {s.pan && <span className="font-mono text-ink-soft">{s.pan}</span>}
+                          {!s.pan && !s.photos?.panFront && !s.photos?.panBack && <span className="text-ink-faint">—</span>}
                           {s.photos?.panFront && <PhotoButton id={s.id} name={s.name} which="pan_front" label="Front" />}
                           {s.photos?.panBack && <PhotoButton id={s.id} name={s.name} which="pan_back" label="Back" />}
                         </span>

@@ -68,6 +68,9 @@ function onboarding_row_to_api(array $r): array {
             'panFront'     => !empty($r['pan_front_photo']),
             'panBack'      => !empty($r['pan_back_photo']),
         ],
+        // Typed document numbers: masked here, full value only via /onboarding/:id/ids.
+        'aadhaar'          => mask_aadhaar(decrypt_value($r['aadhaar_enc'] ?? null)),
+        'pan'              => mask_pan(decrypt_value($r['pan_enc'] ?? null)),
         'personalEmail'    => $r['personal_email'] ?? null,
         'officialEmail'    => $r['official_email'] ?? null,
         'invited'          => !empty($r['invite_id']),
@@ -112,6 +115,18 @@ function onboarding_invites_ready(): bool {
     }
 }
 
+// The typed Aadhaar/PAN columns arrive with migration 10.
+function onboarding_has_id_numbers(): bool {
+    static $ok = null;
+    if ($ok !== null) return $ok;
+    try {
+        $cols = array_column(db()->query('SHOW COLUMNS FROM onboarding_submissions')->fetchAll(), 'Field');
+        return $ok = in_array('aadhaar_enc', $cols, true);
+    } catch (Throwable $e) {
+        return $ok = false;
+    }
+}
+
 // An invite by the token carried in its link, or null.
 function get_onboarding_invite(?string $token): ?array {
     if (!$token || !preg_match('/^[0-9a-f]{32}$/', $token) || !onboarding_invites_ready()) return null;
@@ -136,7 +151,7 @@ function onboarding_invite_email(array $entity, string $url, string $name): arra
     $company = MAIL_THEMES[$entity['id']]['name'] ?? ($entity['brand'] ?: $entity['legal_name']);
     $first = $name !== '' ? explode(' ', $name)[0] : '';
     $lead = 'To complete your joining formalities, please fill in the onboarding form.';
-    $docs = 'It takes about two minutes. Keep your Aadhaar and PAN cards handy, as the form asks for a photo of both sides of each.';
+    $docs = 'It takes about two minutes. Keep your Aadhaar and PAN handy: you can type the numbers, upload photos of the cards, or both.';
     $help = 'For any question, please contact the HR team.';
     $text = ($name !== '' ? "Hello $name," : 'Hello,') . "\n\n"
         . "Welcome to $company. $lead\n\n"
@@ -208,6 +223,22 @@ function route_onboarding_invite(string $method, array $segments): void {
 // (optionally linking the employee created from it), rejected, or pending again.
 function route_onboarding_actions(string $method, string $path, array $segments): void {
     route_onboarding_invite($method, $segments);
+
+    // GET /onboarding/:id/ids → the typed Aadhaar and PAN in full, so "Add as
+    // employee" can carry them into the record. Audited like any reveal.
+    if (count($segments) === 3 && $segments[0] === 'onboarding' && $segments[2] === 'ids' && $method === 'GET') {
+        $user = require_auth();
+        require_role($user, 'super_admin', 'entity_admin', 'entity_hr');
+        $entityId = resolve_entity($user);
+        $row = get_onboarding_row($entityId, $segments[1]);
+        if (!$row) json_error('Not found', 404);
+        audit((int) $user['id'], $entityId, null, 'onboard_ids_view', null, ['submission' => $row['id']]);
+        json_response([
+            'aadhaar' => decrypt_value($row['aadhaar_enc'] ?? null),
+            'pan'     => decrypt_value($row['pan_enc'] ?? null),
+        ]);
+    }
+
     if (count($segments) !== 2 || $segments[0] !== 'onboarding' || $method !== 'PUT') return;
     $user = require_auth();
     require_role($user, 'super_admin', 'entity_admin', 'entity_hr');

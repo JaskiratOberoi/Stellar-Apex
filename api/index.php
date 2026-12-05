@@ -107,20 +107,33 @@ if ($method === 'POST' && $path === '/onboard') {
     if ($invite && $invite['entity_id'] !== $onboardEntity) $invite = null;
     if ($invite && $personalEmail === null) $personalEmail = $invite['email'];
 
-    // Both sides of both documents are required.
+    // Aadhaar and PAN can be typed, photographed, both, or left for HR to
+    // collect later: neither the numbers nor the photos are required.
+    $aadhaarNumber = preg_replace('/[\s-]+/', '', (string) ($_POST['aadhaarNumber'] ?? ''));
+    if ($aadhaarNumber !== '' && !preg_match('/^[2-9]\d{11}$/', $aadhaarNumber)) json_error('Aadhaar number must be 12 digits', 422);
+    $panNumber = strtoupper(preg_replace('/\s+/', '', (string) ($_POST['panNumber'] ?? '')));
+    if ($panNumber !== '' && !preg_match('/^[A-Z]{5}\d{4}[A-Z]$/', $panNumber)) json_error('PAN must look like ABCDE1234F', 422);
+    if (($aadhaarNumber !== '' || $panNumber !== '') && !onboarding_has_id_numbers()) {
+        json_error('This form needs a database update before it can take document numbers. Please try again shortly.', 503);
+    }
+
     $labels = [
         'aadhaarFront' => 'Aadhaar front photo', 'aadhaarBack' => 'Aadhaar back photo',
         'panFront' => 'PAN front photo', 'panBack' => 'PAN back photo',
     ];
-    foreach (ONBOARD_PHOTOS as $field => $stem) {
-        if (empty($_FILES[$field]['tmp_name'])) json_error($labels[$field] . ' is required', 422);
-    }
-
     $id = ulid();
     $stored = [];
     foreach (ONBOARD_PHOTOS as $field => $stem) {
+        if (empty($_FILES[$field]['tmp_name'])) {
+            $stored[$stem] = null;
+            continue;
+        }
         $fn = store_photo($_FILES[$field], $id, $stem);
-        if (str_starts_with($fn, '!')) json_error($labels[$field] . ': ' . substr($fn, 1), 422);
+        if (str_starts_with($fn, '!')) {
+            // Do not leave the photos already stored for a rejected submission.
+            foreach (array_filter($stored) as $kept) @unlink(uploads_dir() . '/' . $kept);
+            json_error($labels[$field] . ': ' . substr($fn, 1), 422);
+        }
         $stored[$stem] = $fn;
     }
 
@@ -136,6 +149,10 @@ if ($method === 'POST' && $path === '/onboard') {
         $fixedSalary, $expense,
         $stored['aadhaar_front'], $stored['aadhaar_back'], $stored['pan_front'], $stored['pan_back'], $ip,
     ]);
+    if ($aadhaarNumber !== '' || $panNumber !== '') {
+        db()->prepare('UPDATE onboarding_submissions SET aadhaar_enc = ?, pan_enc = ? WHERE id = ?')
+            ->execute([encrypt_value($aadhaarNumber), encrypt_value($panNumber), $id]);
+    }
     if (onboarding_invites_ready()) {
         db()->prepare('UPDATE onboarding_submissions SET personal_email = ?, official_email = ?, invite_id = ? WHERE id = ?')
             ->execute([$personalEmail, $officialEmail, $invite['id'] ?? null, $id]);

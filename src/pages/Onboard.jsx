@@ -253,13 +253,25 @@ function PhotoSide({ doc, side, file, onChange }) {
 }
 
 /* ------------- Document group: front + back of one card ------------- */
-function DocPhotos({ doc, front, setFront, back, setBack }) {
+/* The number can be typed, the card photographed, or both; neither is required. */
+function DocPhotos({ doc, front, setFront, back, setBack, number, onNumber, numberLabel, numberProps, numberError }) {
   return (
     <div className="rounded-xl border border-hairline bg-surface-high/60 p-3">
       <p className="text-[12.5px] font-semibold mb-2">
-        {doc} <span className="text-rose-ink">*</span>{' '}
-        <span className="text-ink-faint font-normal">— both sides</span>
+        {doc} <span className="text-ink-faint font-normal">— type the number, add photos, or both</span>
       </p>
+      <label className="block mb-2.5">
+        <span className="block text-[11.5px] font-semibold text-ink-soft mb-1">{numberLabel}</span>
+        <input
+          className={cx(inputCls, 'font-mono tracking-wide', numberError && 'border-rose-ink')}
+          value={number}
+          onChange={onNumber}
+          aria-invalid={numberError ? true : undefined}
+          autoComplete="off"
+          {...numberProps}
+        />
+        {numberError && <span className="block text-[11.5px] text-rose-ink mt-1">{numberError}</span>}
+      </label>
       <div className="grid grid-cols-2 gap-2.5">
         <PhotoSide doc={doc} side="Front" file={front} onChange={setFront} />
         <PhotoSide doc={doc} side="Back" file={back} onChange={setBack} />
@@ -282,6 +294,8 @@ export default function Onboard() {
     fixedSalary: '',
     expenseComponent: '',
     personalEmail: '',
+    aadhaarNumber: '',
+    panNumber: '',
     officialEmail: '',
   })
 
@@ -314,13 +328,19 @@ export default function Onboard() {
 
   const set = (k) => (e) => setF((p) => ({ ...p, [k]: e.target.value }))
   const photoCount = [aadhaarFront, aadhaarBack, panFront, panBack].filter(Boolean).length
+  // Document numbers are optional, but must be well-formed when given.
+  const aadhaarDigits = f.aadhaarNumber.replace(/[\s-]/g, '')
+  const aadhaarBad = aadhaarDigits !== '' && !/^[2-9]\d{11}$/.test(aadhaarDigits)
+  const panClean = f.panNumber.replace(/\s/g, '').toUpperCase()
+  const panBad = panClean !== '' && !/^[A-Z]{5}\d{4}[A-Z]$/.test(panClean)
   // What still stands between the person and the Submit button, in order.
   const missing = [
     !f.name.trim() && 'your full name',
     brand.asksDesignation && !f.designation && 'a designation',
     f.personalEmail.trim() && !EMAIL_RE.test(f.personalEmail.trim()) && 'a valid personal email',
     f.officialEmail.trim() && !EMAIL_RE.test(f.officialEmail.trim()) && 'a valid official email',
-    photoCount < 4 && `${4 - photoCount} more document ${4 - photoCount === 1 ? 'photo' : 'photos'}`,
+    aadhaarBad && 'a valid Aadhaar number',
+    panBad && 'a valid PAN',
   ].filter(Boolean)
   const valid = missing.length === 0
 
@@ -334,10 +354,8 @@ export default function Onboard() {
       fd.append('entity', entity)
       if (inviteToken) fd.append('invite', inviteToken)
       Object.entries(f).forEach(([k, v]) => fd.append(k, v.trim()))
-      fd.append('aadhaarFront', aadhaarFront)
-      fd.append('aadhaarBack', aadhaarBack)
-      fd.append('panFront', panFront)
-      fd.append('panBack', panBack)
+      // Photos are optional: send only the ones that were added.
+      Object.entries({ aadhaarFront, aadhaarBack, panFront, panBack }).forEach(([k, file]) => file && fd.append(k, file))
       const res = await fetch(`${API_BASE}/onboard`, { method: 'POST', body: fd })
       const data = await res.json().catch(() => null)
       if (!res.ok) throw new Error(data?.error || `Submission failed (${res.status})`)
@@ -350,7 +368,7 @@ export default function Onboard() {
   }
 
   const reset = () => {
-    setF({ name: '', designation: '', area: '', location: '', fixedSalary: '', expenseComponent: '', personalEmail: '', officialEmail: '' })
+    setF({ name: '', designation: '', area: '', location: '', fixedSalary: '', expenseComponent: '', personalEmail: '', officialEmail: '', aadhaarNumber: '', panNumber: '' })
     setAadhaarFront(null)
     setAadhaarBack(null)
     setPanFront(null)
@@ -496,6 +514,11 @@ export default function Onboard() {
                   setFront={setAadhaarFront}
                   back={aadhaarBack}
                   setBack={setAadhaarBack}
+                  numberLabel="Aadhaar number"
+                  number={f.aadhaarNumber}
+                  onNumber={set('aadhaarNumber')}
+                  numberProps={{ inputMode: 'numeric', placeholder: '1234 5678 9012', maxLength: 14 }}
+                  numberError={aadhaarBad && 'Aadhaar numbers have 12 digits.'}
                 />
                 <DocPhotos
                   doc="PAN card"
@@ -503,6 +526,11 @@ export default function Onboard() {
                   setFront={setPanFront}
                   back={panBack}
                   setBack={setPanBack}
+                  numberLabel="PAN"
+                  number={f.panNumber}
+                  onNumber={(e) => setF((p) => ({ ...p, panNumber: e.target.value.toUpperCase() }))}
+                  numberProps={{ placeholder: 'ABCDE1234F', maxLength: 10, autoCapitalize: 'characters' }}
+                  numberError={panBad && 'A PAN looks like ABCDE1234F.'}
                 />
               </div>
             </div>
@@ -515,20 +543,24 @@ export default function Onboard() {
               )}
             </AnimatePresence>
 
-            {/* Progress toward a complete form: four photos is the long part. */}
+            {/* Progress toward a submittable form. Documents are optional, so they only show as a count. */}
             <div className="mt-5" aria-live="polite">
               <div className="flex items-center justify-between text-[11.5px] mb-1.5">
                 <span className={cx('font-semibold', valid ? 'text-mint' : 'text-ink-soft')}>
                   {valid ? 'Ready to submit' : `Still needed: ${missing.join(', ')}`}
                 </span>
-                <span className="font-mono text-ink-faint shrink-0 ml-3">{photoCount}/4 photos</span>
+                <span className="font-mono text-ink-faint shrink-0 ml-3">
+                  {photoCount ? `${photoCount}/4 photos` : 'Photos optional'}
+                </span>
               </div>
               <div className="h-1.5 rounded-full bg-slate-soft overflow-hidden">
                 <motion.div
                   className={cx('h-full rounded-full', valid ? 'bg-mint' : 'bg-accent')}
                   initial={false}
                   animate={{
-                    width: `${((photoCount + (f.name.trim() ? 1 : 0) + (brand.asksDesignation && f.designation ? 1 : 0)) / (brand.asksDesignation ? 6 : 5)) * 100}%`,
+                    width: valid
+                      ? '100%'
+                      : `${(((f.name.trim() ? 1 : 0) + (brand.asksDesignation && f.designation ? 1 : 0)) / (brand.asksDesignation ? 2 : 1)) * 90}%`,
                   }}
                   transition={{ duration: DUR.slow, ease: EASE_OUT }}
                 />
