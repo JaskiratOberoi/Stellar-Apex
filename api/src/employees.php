@@ -197,6 +197,16 @@ function get_row(string $entityId, string $id): ?array {
     return $stmt->fetch() ?: null;
 }
 
+// Employee code for the Nth employee of an entity. Noble counts up from a
+// base of 11000 with no separator (NBL11001, NBL11002, ...); any other entity
+// keeps PREFIX-#### (ARS-0001).
+const EMPLOYEE_CODE_BASE = ['noble' => 11000];
+
+function employee_code(string $entityId, string $codePrefix, int $seq): string {
+    if (isset(EMPLOYEE_CODE_BASE[$entityId])) return $codePrefix . (EMPLOYEE_CODE_BASE[$entityId] + $seq);
+    return $codePrefix . '-' . str_pad((string) $seq, 4, '0', STR_PAD_LEFT);
+}
+
 // Create with atomic per-entity code generation (SELECT ... FOR UPDATE).
 function create_employee(string $entityId, string $codePrefix, array $body): array {
     $pdo = db();
@@ -206,7 +216,7 @@ function create_employee(string $entityId, string $codePrefix, array $body): arr
         $stmt->execute([$entityId]);
         $row = $stmt->fetch();
         $seq = $row ? (int) $row['next_seq'] : 1;
-        $code = $codePrefix . '-' . str_pad((string) $seq, 4, '0', STR_PAD_LEFT);
+        $code = employee_code($entityId, $codePrefix, $seq);
         $pdo->prepare('UPDATE code_counters SET next_seq = next_seq + 1 WHERE entity_id = ?')->execute([$entityId]);
 
         $id = ulid();

@@ -277,7 +277,8 @@ locked-down CORS (allow only the app origin).
 
 ## 5. Employee code generation
 
-Codes are `PREFIX-####` per entity (`NBL-0001`, `ARS-0001`), zero-padded to 4, and must
+Noble codes are `NBL` + (11000 + running number) with no separator (`NBL11001`); other entities use
+`PREFIX-####` (`ARS-0001`), zero-padded to 4. See `employee_code()` in `api/src/employees.php`. Codes must
 be **unique and gapless-ish under concurrency**. Do it atomically:
 
 ```sql

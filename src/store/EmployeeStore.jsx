@@ -54,12 +54,14 @@ export function EmployeeProvider({ children }) {
       reportsOf: (id) => employees.filter((e) => e.reportsTo === id),
       // Cosmetic preview only — the server assigns the real code on save.
       nextCode: (companyCode) => {
-        const nums = employees
-          .filter((e) => e.code?.startsWith(companyCode + '-'))
-          .map((e) => parseInt(e.code.split('-')[1], 10))
-          .filter((n) => !Number.isNaN(n))
-        const next = (nums.length ? Math.max(...nums) : 0) + 1
-        return `${companyCode}-${String(next).padStart(4, '0')}`
+        // Follows whatever form the latest code has: NBL11125 -> NBL11126, ARS-0007 -> ARS-0008.
+        let last = null
+        for (const e of employees) {
+          const m = e.code?.match(/^([A-Z]+)(-?)(\d+)$/)
+          if (m && m[1] === companyCode && (!last || Number(m[3]) > Number(last[3]))) last = m
+        }
+        if (!last) return `${companyCode}-0001`
+        return `${companyCode}${last[2]}${String(Number(last[3]) + 1).padStart(last[3].length, '0')}`
       },
       // Returns the created record (with its server-assigned id + code).
       addEmployee: async (employee) => {
