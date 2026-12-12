@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { ClockCounterClockwise, MagicWand, PencilSimple, Plus, Trash, Wallet, Warning } from '@phosphor-icons/react'
 import { apiFetch } from '../lib/api'
-import { cx, fmtDate, inr, isAdmin, todayISO } from '../lib/utils'
+import { canEdit, cx, fmtDate, inr, isAdmin, todayISO } from '../lib/utils'
 import { collapse, listItem } from '../lib/motion'
 import { useEntity } from '../store/EntityContext'
 import { useAuth } from '../store/AuthContext'
@@ -190,7 +190,7 @@ export function Compensation({ employee }) {
   const [list, setList] = useState(null)
   const [error, setError] = useState(null)
   const [editing, setEditing] = useState(false)
-  const canWrite = user?.role !== 'viewer'
+  const canWrite = canEdit(user)
 
   const load = useCallback(async () => {
     try {

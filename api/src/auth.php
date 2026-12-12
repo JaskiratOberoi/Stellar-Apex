@@ -4,6 +4,38 @@ require_once __DIR__ . '/jwt.php';
 require_once __DIR__ . '/http.php';
 require_once __DIR__ . '/config.php';
 
+// The role every personal account starts with: the person sees their own
+// record and nothing else.
+const SELF_ROLE = 'employee';
+
+/** [method, path, segments] of this request, the way index.php routes it. */
+function request_route(): array {
+    $uri = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?? '/';
+    $pos = strpos($uri, '/api');
+    $path = '/' . trim($pos !== false ? substr($uri, $pos + 4) : $uri, '/');
+    return [$_SERVER['REQUEST_METHOD'] ?? 'GET', $path, $path === '/' ? [] : explode('/', ltrim($path, '/'))];
+}
+
+/**
+ * An Employee account reaches its own record and nothing else. Every
+ * protected route calls require_auth(), so this is the one gate: a route
+ * added later stays closed to this role until it is listed here. The handlers
+ * for /reference and /employees trim what they send to this role.
+ */
+function enforce_self_scope(array $user): void {
+    [$method, $path, $seg] = request_route();
+    $own = $user['employee_id'];
+    $allowed =
+        ($method === 'GET' && in_array($path, ['/me', '/reference', '/employees'], true)) ||
+        ($method === 'POST' && in_array($path, ['/me/password', '/auth/logout'], true)) ||
+        ($own && $method === 'GET' && $path === "/employees/$own") ||
+        ($own && $method === 'POST' && $path === "/employees/$own/reveal");
+    if ($allowed) return;
+    // Someone else's record reads as missing, like a record in another entity.
+    if ($method === 'GET' && count($seg) === 2 && $seg[0] === 'employees') json_error('Not found', 404);
+    json_error('Forbidden', 403);
+}
+
 function issue_token(array $user): string {
     $c = app_config();
     return jwt_sign([
@@ -37,6 +69,7 @@ function require_auth(): array {
     $user = $stmt->fetch();
     if (!$user || !$user['is_active'] || $user['emp_status'] === 'exited') json_error('Invalid session', 401);
     if ((int) ($payload['pv'] ?? 0) !== (int) ($user['pw_changed_at'] ?? 0)) json_error('Invalid session', 401);
+    if ($user['role'] === SELF_ROLE) enforce_self_scope($user);
     return $user;
 }
 

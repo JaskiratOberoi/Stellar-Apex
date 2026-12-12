@@ -75,6 +75,23 @@ function row_to_api(array $r): array {
     ];
 }
 
+/** A person's own record, for an Employee account: the usual shape plus the
+ *  name of their manager, since they cannot look the manager up. */
+function self_row_to_api(array $r): array {
+    $api = row_to_api($r);
+    $api['reportsToName'] = null;
+    $api['reportsToDesignation'] = null;
+    if ($r['reports_to']) {
+        $stmt = db()->prepare('SELECT name, designation FROM employees WHERE id = ? AND entity_id = ?');
+        $stmt->execute([$r['reports_to'], $r['entity_id']]);
+        if ($m = $stmt->fetch()) {
+            $api['reportsToName'] = $m['name'];
+            $api['reportsToDesignation'] = $m['designation'];
+        }
+    }
+    return $api;
+}
+
 // Cleartext sensitive fields (API shape) — for merging a partial PUT. Never sent.
 function decrypt_sensitive(array $r): array {
     return [

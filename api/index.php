@@ -237,6 +237,11 @@ route_accounts($method, $path, $segments);
 if ($path === '/employees' && $method === 'GET') {
     $user = require_auth();
     $entityId = resolve_entity($user);
+    if ($user['role'] === SELF_ROLE) {
+        // An Employee account's roster is itself.
+        $own = $user['employee_id'] ? get_row($entityId, $user['employee_id']) : null;
+        json_response($own ? [self_row_to_api($own)] : []);
+    }
     json_response(list_employees($entityId, [
         'status'     => $_GET['status'] ?? null,
         'branch'     => $_GET['branch'] ?? null,
@@ -266,7 +271,10 @@ if (count($segments) >= 2 && $segments[0] === 'employees') {
 
     if ($sub === 'reveal' && $method === 'POST') {
         $user = require_auth();
-        require_role($user, 'super_admin', 'entity_admin', 'entity_hr');
+        // Staff, or the person themselves (an Employee account never gets past
+        // require_auth() for anyone else's record).
+        $ownRecord = $user['role'] === SELF_ROLE && $id === $user['employee_id'];
+        if (!$ownRecord) require_role($user, 'super_admin', 'entity_admin', 'entity_hr');
         $entityId = resolve_entity($user);
         $field = json_body()['field'] ?? '';
         if (!in_array($field, ['aadhaar', 'pan', 'bank'], true)) json_error('field must be aadhaar | pan | bank', 400);
@@ -282,7 +290,7 @@ if (count($segments) >= 2 && $segments[0] === 'employees') {
         $entityId = resolve_entity($user);
         $row = get_row($entityId, $id);
         if (!$row) json_error('Not found', 404); // cross-entity => 404, never 403
-        json_response(row_to_api($row));
+        json_response($user['role'] === SELF_ROLE ? self_row_to_api($row) : row_to_api($row));
     }
 
     if ($sub === null && $method === 'PUT') {

@@ -4,6 +4,7 @@
 //   users.pw_changed_at unix time of the last password change; a token issued
 //                       before it stops working, so a reset signs the person out
 //   users.created_by    who made the account
+//   users.role          gains 'employee': sees their own record and nothing else
 //   users.email         may now be empty: an employee without an email address
 //                       signs in with their employee code instead
 // Additive only; safe to run more than once. The code before this migration
@@ -19,6 +20,7 @@ return function (PDO $pdo): void {
     if (!in_array('pw_changed_at', $cols, true)) $pdo->exec('ALTER TABLE users ADD COLUMN pw_changed_at INT UNSIGNED NULL');
     if (!in_array('created_by', $cols, true))    $pdo->exec('ALTER TABLE users ADD COLUMN created_by INT NULL');
     $pdo->exec('ALTER TABLE users MODIFY email VARCHAR(160) NULL');
+    $pdo->exec("ALTER TABLE users MODIFY role ENUM('super_admin','entity_admin','entity_hr','viewer','employee') NOT NULL");
 
     // Last sign-in and the failed sign-in count are read from the audit log.
     $idx = array_column($pdo->query('SHOW INDEX FROM audit_log')->fetchAll(), 'Key_name');

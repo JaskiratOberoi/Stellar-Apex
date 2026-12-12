@@ -3,8 +3,10 @@
 // managed from that employee's profile (migration 12).
 //
 // Who may do what:
-//   super_admin   makes and manages Admin, HR and Viewer accounts
-//   entity_admin  makes and manages HR and Viewer accounts in their own entity
+//   super_admin   makes and manages Employee, Viewer, HR and Admin accounts
+//   entity_admin  makes and manages Employee, Viewer and HR accounts in their own entity
+// A new account is an Employee account (own record only) unless a higher role
+// is asked for.
 //   everyone else nothing here; anyone can change their own password
 // Nobody manages their own account from a profile (no self-promotion, no
 // locking yourself out): only the password, through /me/password.
@@ -20,8 +22,8 @@ const LOGIN_FAIL_WINDOW_MIN = 15;    // ... inside this many minutes
 
 function account_assignable_roles(array $actor): array {
     return match ($actor['role']) {
-        'super_admin'  => ['entity_admin', 'entity_hr', 'viewer'],
-        'entity_admin' => ['entity_hr', 'viewer'],
+        'super_admin'  => [SELF_ROLE, 'viewer', 'entity_hr', 'entity_admin'],
+        'entity_admin' => [SELF_ROLE, 'viewer', 'entity_hr'],
         default        => [],
     };
 }
@@ -206,7 +208,7 @@ function route_accounts(string $method, string $path, array $segments): void {
             json_response(account_view($actor, $entityId, $emp), 201);
         }
 
-        $role = (string) ($b['role'] ?? '');
+        $role = (string) ($b['role'] ?? SELF_ROLE);
         if (!in_array($role, $roles, true)) json_error('You cannot give that role', 403);
         $email = account_email_or_fail($b['email'] ?? '');
         $pw = (string) ($b['password'] ?? '');

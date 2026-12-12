@@ -122,7 +122,9 @@ export const todayISO = () => {
 }
 
 /* ---- Roles ---- */
-export const canEdit = (user) => !!user && user.role !== 'viewer'
+/* An Employee account: the person sees their own profile and nothing else. */
+export const isSelfOnly = (user) => user?.role === 'employee'
+export const canEdit = (user) => !!user && user.role !== 'viewer' && user.role !== 'employee'
 export const isAdmin = (user) => !!user && (user.role === 'super_admin' || user.role === 'entity_admin')
 
 /* ---- What blocks a salary payment or statutory filing for one person ---- */

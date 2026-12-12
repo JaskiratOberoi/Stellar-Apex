@@ -221,7 +221,16 @@ function master_columns(string $kind, array $b, string $entityId): array {
 function route_org(string $method, string $path, array $segments): void {
     if ($path === '/reference' && $method === 'GET') {
         $user = require_auth();
-        json_response(reference_data(resolve_entity($user)));
+        $data = reference_data(resolve_entity($user));
+        if ($user['role'] === SELF_ROLE) {
+            // Enough to draw their own profile: names only, no payroll settings,
+            // nobody else's id.
+            $data['settings'] = null;
+            $data['designations'] = [];
+            $data['branches'] = array_map(fn($b) => ['managerId' => null] + $b, $data['branches']);
+            $data['departments'] = array_map(fn($d) => ['headId' => null] + $d, $data['departments']);
+        }
+        json_response($data);
     }
 
     if ($path === '/settings' && $method === 'PUT') {

@@ -1,4 +1,4 @@
-import { NavLink, useLocation, useNavigate, useOutlet, useSearchParams } from 'react-router-dom'
+import { Navigate, NavLink, useLocation, useNavigate, useOutlet, useSearchParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   ArrowsLeftRight,
@@ -13,12 +13,13 @@ import {
   SignOut,
   SquaresFour,
   TreeStructure,
+  User,
   UsersThree,
   Wallet,
   X,
 } from '@phosphor-icons/react'
 import { useEffect, useState } from 'react'
-import { canEdit, cx } from '../lib/utils'
+import { canEdit, cx, isSelfOnly } from '../lib/utils'
 import { DUR, EASE_IN, EASE_OUT, spring } from '../lib/motion'
 import { HoldEntity, useEntity } from '../store/EntityContext'
 import { useAuth } from '../store/AuthContext'
@@ -43,6 +44,7 @@ const ROLE_LABEL = {
   entity_admin: 'Admin',
   entity_hr: 'HR',
   viewer: 'Viewer',
+  employee: 'Employee',
 }
 
 function Rail({ onNavigate, layoutId }) {
@@ -51,6 +53,10 @@ function Rail({ onNavigate, layoutId }) {
   const [pwOpen, setPwOpen] = useState(false)
   const Mark = ENTITY_MARK[entity.hue]
   const staff = canEdit(user)
+  // An Employee account has one page: its own profile.
+  const nav = isSelfOnly(user)
+    ? [{ to: `/people/${user.employeeId || 'me'}`, label: 'My profile', icon: User }]
+    : NAV.filter((n) => !n.staff || staff)
 
   return (
     <div className="relative flex flex-col h-full overflow-hidden">
@@ -94,7 +100,7 @@ function Rail({ onNavigate, layoutId }) {
       <nav className="px-3 pt-5 flex-1 overflow-y-auto" aria-label="Workspace">
         <p className="px-3 pb-2 text-[10.5px] uppercase tracking-[0.14em] text-rail-text/70">Workspace</p>
         <ul className="space-y-1">
-          {NAV.filter((n) => !n.staff || staff).map(({ to, label, icon: Icon }) => (
+          {nav.map(({ to, label, icon: Icon }) => (
             <li key={to}>
               <NavLink
                 to={to}
@@ -210,6 +216,10 @@ function Shell() {
     return () => document.removeEventListener('keydown', onKey)
   }, [mobileNav])
 
+  // An Employee account is kept on its own profile, whatever address is typed.
+  const ownPath = isSelfOnly(user) ? `/people/${user.employeeId || 'me'}` : null
+  if (ownPath && location.pathname !== ownPath) return <Navigate to={ownPath} replace />
+
   return (
     <motion.div
       initial={{ opacity: 0, scale: 0.985 }}
@@ -263,7 +273,7 @@ function Shell() {
             <List size={19} />
           </button>
 
-          <GlobalSearch />
+          {!isSelfOnly(user) && <GlobalSearch />}
 
           {canEdit(user) && (
             <Button className="ml-auto" icon={Plus} onClick={() => navigate('/people/new')}>

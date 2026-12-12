@@ -7,6 +7,10 @@ import { Banner, Button, ConfirmDialog, Dialog, Field, Select, SkeletonRows, Tex
 
 /* What each role can do, in the words an admin would use. */
 const ROLE_INFO = {
+  employee: {
+    label: 'Employee',
+    can: 'Sees only their own profile: personal, job, statutory and bank details. Nobody else’s record, no salary, no edits.',
+  },
   entity_admin: {
     label: 'Admin',
     can: 'Everything in this company: employees, attendance, payroll, organisation set-up, and other people’s accounts.',
@@ -144,7 +148,8 @@ export default function PortalAccess({ employee }) {
     try {
       const d = await apiFetch(path)
       setData(d)
-      setRole((r) => r || (d.roles.includes('viewer') ? 'viewer' : d.roles[0] || ''))
+      // Every personal account starts as Employee (own profile only).
+      setRole((r) => r || (d.roles.includes('employee') ? 'employee' : d.roles[0] || ''))
       setEmail((v) => v || d.suggestedEmail || '')
     } catch (err) {
       setLoadError(err.message || 'Could not load the account')
@@ -228,7 +233,7 @@ export default function PortalAccess({ employee }) {
                 {email ? ' or the email below' : ''}.
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <Field label="Role" required hint={ROLE_INFO[role]?.can}>
+                <Field label="Role" required hint={role === 'employee' ? 'The usual choice. Pick a higher role only for HR and admin staff.' : ROLE_INFO[role]?.can}>
                   <Select value={role} onChange={(e) => setRole(e.target.value)} name="account-role">
                     {roles.map((r) => (
                       <option key={r} value={r}>
@@ -281,7 +286,7 @@ export default function PortalAccess({ employee }) {
           )}
           <SectionCard title="What the roles can do">
             <dl className="space-y-2.5 -mt-1">
-              {(roles.length ? roles : ['entity_hr', 'viewer']).map((r) => (
+              {(roles.length ? roles : ['employee', 'viewer', 'entity_hr']).map((r) => (
                 <div key={r}>
                   <dt className="text-[12.5px] font-semibold">{ROLE_INFO[r].label}</dt>
                   <dd className="text-[12px] text-ink-faint leading-relaxed">{ROLE_INFO[r].can}</dd>

@@ -51,7 +51,7 @@ Dev seeds a few demo employees per entity (`tools/seed-demo.php`). **Prod ships 
 | DELETE | `/api/employees/:id` | soft-delete → `status='exited'` (admin only) |
 | POST | `/api/employees/:id/reveal` | `{field:'aadhaar'\|'pan'\|'bank'}` → full value, audited |
 | GET | `/api/employees/:id/account` | the employee's portal account, and what the caller may do with it (admins) |
-| POST | `/api/employees/:id/account` | `{role,password,email?}` makes the account; `{linkUserId}` attaches a login that has no employee yet |
+| POST | `/api/employees/:id/account` | `{password,role?,email?}` makes the account (role defaults to `employee`); `{linkUserId}` attaches a login that has no employee yet |
 | PUT | `/api/employees/:id/account` | any of `{role,email,isActive,password}`; a new password signs the person out |
 | POST | `/api/me/password` | `{current,password}` → `{token}`; change your own password |
 
@@ -61,8 +61,14 @@ An account belongs to one employee (`users.employee_id`, migration 12) and is ma
 from that employee's profile (**Portal access** tab). The employee signs in with
 their employee code, or with an email if the account has one.
 
-- A Super Admin makes and manages Admin, HR and Viewer accounts; an Admin makes
-  and manages HR and Viewer accounts in their own entity. Nobody changes their
+- A new account gets the **Employee** role (`employee`) unless a higher one is
+  picked: the person sees their own record and nothing else. `require_auth()`
+  is the one gate (`enforce_self_scope` in `src/auth.php`): this role reaches
+  `/me`, `/me/password`, `/reference` (trimmed), `/employees` (a roster of
+  one) and its own `/employees/:id` and `/reveal`; every other route answers
+  403, and a route added later stays closed until it is listed there.
+- A Super Admin makes and manages Employee, Viewer, HR and Admin accounts; an
+  Admin makes and manages Employee, Viewer and HR accounts in their own entity. Nobody changes their
   own account from a profile, only their own password (`/me/password`).
 - Super Admin accounts are not made through the API.
 - An account stops working when it is switched off or when its employee's

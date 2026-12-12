@@ -43,7 +43,7 @@ import PortalAccess from '../components/PortalAccess'
 import { Button, SkeletonRows, Tabs } from '../components/kit'
 import { useReference } from '../store/ReferenceStore'
 import { useAuth } from '../store/AuthContext'
-import { canEdit, isAdmin } from '../lib/utils'
+import { canEdit, isAdmin, isSelfOnly } from '../lib/utils'
 import { fadeUp } from '../lib/motion'
 
 const TABS = [
@@ -128,6 +128,7 @@ export default function Profile() {
   const [tab, setTab] = useState('overview')
   const staff = canEdit(user)
   const admin = isAdmin(user)
+  const selfOnly = isSelfOnly(user)
 
   const e = byId(id)
 
@@ -147,10 +148,16 @@ export default function Profile() {
   if (!e || e.company !== entity.id) {
     return (
       <div className="max-w-3xl mx-auto text-center py-20">
-        <p className="font-display text-lg font-bold tracking-tight">Employee not found</p>
-        <Link to="/people" className="text-accent-text text-[13px] font-medium mt-2 inline-block">
-          ← Back to People
-        </Link>
+        <p className="font-display text-lg font-bold tracking-tight">
+          {selfOnly ? 'Your profile is not set up yet' : 'Employee not found'}
+        </p>
+        {selfOnly ? (
+          <p className="text-[13px] text-ink-faint mt-2">Ask HR to check that your login is attached to your employee record.</p>
+        ) : (
+          <Link to="/people" className="text-accent-text text-[13px] font-medium mt-2 inline-block">
+            ← Back to People
+          </Link>
+        )}
       </div>
     )
   }
@@ -160,12 +167,14 @@ export default function Profile() {
 
   return (
     <div className="max-w-6xl mx-auto">
-      <button
-        onClick={() => navigate('/people')}
-        className="inline-flex items-center gap-1.5 text-[13px] font-medium text-ink-faint hover:text-ink transition-colors mb-4 cursor-pointer"
-      >
-        <ArrowLeft size={14} /> People
-      </button>
+      {!selfOnly && (
+        <button
+          onClick={() => navigate('/people')}
+          className="inline-flex items-center gap-1.5 text-[13px] font-medium text-ink-faint hover:text-ink transition-colors mb-4 cursor-pointer"
+        >
+          <ArrowLeft size={14} /> People
+        </button>
+      )}
 
       {/* ---- Header card ---- */}
       <motion.div {...fadeUp} className="bg-surface rounded-2xl border border-hairline shadow-card px-6 pt-6">
@@ -324,7 +333,16 @@ export default function Profile() {
             </SectionCard>
 
             {/* Editable reporting relationships (reports-to + manages) */}
-            <OrgRelations employee={e} />
+            {selfOnly ? (
+              <SectionCard title="Reporting" className="lg:col-span-1">
+                <dl>
+                  <FieldRow label="Reports to">{e.reportsToName || 'No manager on record'}</FieldRow>
+                  {e.reportsToDesignation && <FieldRow label="Their designation">{e.reportsToDesignation}</FieldRow>}
+                </dl>
+              </SectionCard>
+            ) : (
+              <OrgRelations employee={e} />
+            )}
           </>
         )}
 
