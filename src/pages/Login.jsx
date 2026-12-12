@@ -21,7 +21,7 @@ export default function Login() {
     try {
       await login(email.trim(), password)
     } catch (err) {
-      setError(err.status === 401 ? 'Invalid email or password.' : err.message)
+      setError(err.status === 401 ? 'That sign-in name and password do not match.' : err.message)
       setBusy(false)
     }
   }
@@ -91,15 +91,18 @@ export default function Login() {
 
           <motion.form variants={item} onSubmit={submit} className="space-y-4">
             <label className="block">
-              <span className="text-[12.5px] font-semibold text-ink-soft">Email</span>
+              <span className="text-[12.5px] font-semibold text-ink-soft">Email or employee code</span>
               <input
-                type="email"
+                type="text"
+                inputMode="email"
+                autoCapitalize="none"
+                spellCheck={false}
                 autoComplete="username"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
                 className="mt-1.5 w-full h-11 rounded-[10px] border border-hairline bg-surface px-3.5 text-[14px] outline-none focus:border-accent focus:ring-2 focus:ring-accent/15 placeholder:text-ink-faint transition-colors"
-                placeholder="you@company.in"
+                placeholder="you@company.in or NBL11001"
               />
             </label>
             <label className="block">

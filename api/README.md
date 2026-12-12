@@ -40,7 +40,7 @@ Dev seeds a few demo employees per entity (`tools/seed-demo.php`). **Prod ships 
 
 | Method | Path | Notes |
 |---|---|---|
-| POST | `/api/auth/login` | `{email,password}` → `{token, user}` |
+| POST | `/api/auth/login` | `{email,password}` → `{token, user}`; `email` is an email address or an employee code |
 | POST | `/api/auth/logout` | stateless (client drops token) |
 | GET | `/api/me` | current user + entity |
 | GET | `/api/reference` | entities + branches |
@@ -50,6 +50,30 @@ Dev seeds a few demo employees per entity (`tools/seed-demo.php`). **Prod ships 
 | PUT | `/api/employees/:id` | partial update (preserves omitted sensitive fields) |
 | DELETE | `/api/employees/:id` | soft-delete → `status='exited'` (admin only) |
 | POST | `/api/employees/:id/reveal` | `{field:'aadhaar'\|'pan'\|'bank'}` → full value, audited |
+| GET | `/api/employees/:id/account` | the employee's portal account, and what the caller may do with it (admins) |
+| POST | `/api/employees/:id/account` | `{role,password,email?}` makes the account; `{linkUserId}` attaches a login that has no employee yet |
+| PUT | `/api/employees/:id/account` | any of `{role,email,isActive,password}`; a new password signs the person out |
+| POST | `/api/me/password` | `{current,password}` → `{token}`; change your own password |
+
+### Portal accounts
+
+An account belongs to one employee (`users.employee_id`, migration 12) and is made
+from that employee's profile (**Portal access** tab). The employee signs in with
+their employee code, or with an email if the account has one.
+
+- A Super Admin makes and manages Admin, HR and Viewer accounts; an Admin makes
+  and manages HR and Viewer accounts in their own entity. Nobody changes their
+  own account from a profile, only their own password (`/me/password`).
+- Super Admin accounts are not made through the API.
+- An account stops working when it is switched off or when its employee's
+  status becomes `exited`. A password change ends every open session (the token
+  carries the password version).
+- 8 wrong passwords in 15 minutes lock that account's sign-in for the rest of
+  the 15 minutes; an admin's password reset lifts it.
+- Everything is written to `audit_log` (`account_create`, `account_link`,
+  `account_role`, `account_email`, `account_enable`, `account_disable`,
+  `account_password_reset`, `password_change`, `login`, `login_failed`).
+- `node scripts/e2e-accounts.mjs` checks all of this against a fresh dev stack.
 
 Auth is a bearer JWT (`Authorization: Bearer <token>`). super_admin passes the
 target entity via the `X-Entity` header; it is ignored for entity-scoped users.

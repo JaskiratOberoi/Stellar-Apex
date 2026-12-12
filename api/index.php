@@ -12,6 +12,7 @@ require_once __DIR__ . '/src/onboarding.php';
 require_once __DIR__ . '/src/org.php';
 require_once __DIR__ . '/src/attendance.php';
 require_once __DIR__ . '/src/payroll.php';
+require_once __DIR__ . '/src/accounts.php';
 
 set_exception_handler(function (Throwable $e) {
     error_log('[api] ' . $e->getMessage());
@@ -196,20 +197,22 @@ if (count($segments) === 4 && $segments[0] === 'onboarding' && $segments[2] === 
 
 if ($method === 'POST' && $path === '/auth/login') {
     $b = json_body();
-    $email = strtolower(trim($b['email'] ?? ''));
-    $password = $b['password'] ?? '';
-    if (!$email || !$password) json_error('email and password required', 400);
-    $stmt = db()->prepare('SELECT * FROM users WHERE email = ? AND is_active = 1');
-    $stmt->execute([$email]);
-    $user = $stmt->fetch();
+    // "email" is the sign-in name: an email address or an employee code.
+    $ident = strtolower(trim((string) ($b['email'] ?? '')));
+    $password = (string) ($b['password'] ?? '');
+    if ($ident === '' || $password === '') json_error('email and password required', 400);
+    $user = find_login_user($ident);
+    if ($user && login_throttled((int) $user['id'])) {
+        json_error('Too many wrong passwords. Wait ' . LOGIN_FAIL_WINDOW_MIN . ' minutes, or ask an admin to reset the password.', 429);
+    }
     if (!$user || !password_verify($password, $user['password_hash'])) {
+        if ($user) audit((int) $user['id'], $user['entity_id'], $user['employee_id'], 'login_failed');
         json_error('Invalid credentials', 401);
     }
-    audit((int) $user['id'], $user['entity_id'], null, 'login');
-    json_response([
-        'token' => issue_token($user),
-        'user'  => ['name' => $user['name'], 'role' => $user['role'], 'entity' => $user['entity_id']],
-    ]);
+    // Same answer as a wrong password: nothing here says the account exists.
+    if (!account_usable($user)) json_error('Invalid credentials', 401);
+    audit((int) $user['id'], $user['entity_id'], $user['employee_id'], 'login');
+    json_response(['token' => issue_token($user), 'user' => user_to_api($user)]);
 }
 
 if ($method === 'POST' && $path === '/auth/logout') {
@@ -219,7 +222,7 @@ if ($method === 'POST' && $path === '/auth/logout') {
 
 if ($method === 'GET' && $path === '/me') {
     $user = require_auth();
-    json_response(['user' => ['name' => $user['name'], 'role' => $user['role'], 'entity' => $user['entity_id']]]);
+    json_response(['user' => user_to_api($user)]);
 }
 
 // ---- reference data, settings, org masters; onboarding actions; attendance; payroll ----
@@ -228,6 +231,7 @@ route_org($method, $path, $segments);
 route_onboarding_actions($method, $path, $segments);
 route_attendance($method, $path, $segments);
 route_payroll($method, $path, $segments);
+route_accounts($method, $path, $segments);
 
 // ---- /employees ----
 if ($path === '/employees' && $method === 'GET') {

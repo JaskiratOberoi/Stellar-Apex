@@ -8,6 +8,7 @@ import {
   Wallet,
   EnvelopeSimple,
   FileText,
+  Key,
   MapPin,
   Money,
   Phone,
@@ -38,10 +39,11 @@ import {
 } from '../components/ui'
 import OrgRelations from '../components/OrgRelations'
 import { Compensation } from '../components/SalaryStructure'
+import PortalAccess from '../components/PortalAccess'
 import { Button, SkeletonRows, Tabs } from '../components/kit'
 import { useReference } from '../store/ReferenceStore'
 import { useAuth } from '../store/AuthContext'
-import { canEdit } from '../lib/utils'
+import { canEdit, isAdmin } from '../lib/utils'
 import { fadeUp } from '../lib/motion'
 
 const TABS = [
@@ -50,6 +52,7 @@ const TABS = [
   { id: 'statutory', label: 'Statutory & Bank', icon: Bank },
   { id: 'compensation', label: 'Compensation', icon: Wallet, staff: true },
   { id: 'documents', label: 'Documents', icon: FileText },
+  { id: 'access', label: 'Portal access', icon: Key, admin: true },
 ]
 
 /* Which checklist documents the record itself can vouch for. The rest have
@@ -124,6 +127,7 @@ export default function Profile() {
   const { user } = useAuth()
   const [tab, setTab] = useState('overview')
   const staff = canEdit(user)
+  const admin = isAdmin(user)
 
   const e = byId(id)
 
@@ -230,7 +234,7 @@ export default function Profile() {
         </div>
 
         {/* Tabs — the underline slides between them */}
-        <Tabs className="mt-5 border-b-0" tabs={TABS.filter((t) => !t.staff || staff)} value={tab} onChange={setTab} />
+        <Tabs className="mt-5 border-b-0" tabs={TABS.filter((t) => (!t.staff || staff) && (!t.admin || admin))} value={tab} onChange={setTab} />
       </motion.div>
 
       {/* ---- Tab content ---- */}
@@ -371,6 +375,8 @@ export default function Profile() {
         )}
 
         {tab === 'compensation' && staff && <Compensation employee={e} />}
+
+        {tab === 'access' && admin && <PortalAccess key={e.id} employee={e} />}
 
         {tab === 'documents' && (
           <SectionCard title="Document checklist" className="lg:col-span-3">

@@ -5,6 +5,7 @@ import {
   CalendarCheck,
   Files,
   IdentificationCard,
+  Key,
   List,
   MagnifyingGlass,
   Plus,
@@ -25,6 +26,7 @@ import { ENTITY_MARK } from './logos'
 import { Button, Skeleton } from './kit'
 import PortalPicker from '../pages/PortalPicker'
 import Login from '../pages/Login'
+import ChangePassword from './ChangePassword'
 
 const NAV = [
   { to: '/dashboard', label: 'Dashboard', icon: SquaresFour },
@@ -46,6 +48,7 @@ const ROLE_LABEL = {
 function Rail({ onNavigate, layoutId }) {
   const { entity, exitPortal, canSwitch } = useEntity()
   const { user, logout } = useAuth()
+  const [pwOpen, setPwOpen] = useState(false)
   const Mark = ENTITY_MARK[entity.hue]
   const staff = canEdit(user)
 
@@ -134,6 +137,14 @@ function Rail({ onNavigate, layoutId }) {
             </p>
           </div>
           <button
+            onClick={() => setPwOpen(true)}
+            className="p-2 rounded-lg text-rail-text hover:text-white hover:bg-white/10 active:scale-90 transition-[color,background-color,transform] cursor-pointer"
+            title="Change your password"
+            aria-label="Change your password"
+          >
+            <Key size={14} />
+          </button>
+          <button
             onClick={logout}
             className="p-2 rounded-lg text-rail-text hover:text-white hover:bg-white/10 active:scale-90 transition-[color,background-color,transform] cursor-pointer"
             title="Sign out"
@@ -143,6 +154,7 @@ function Rail({ onNavigate, layoutId }) {
           </button>
         </div>
       </div>
+      <ChangePassword open={pwOpen} onClose={() => setPwOpen(false)} />
     </div>
   )
 }

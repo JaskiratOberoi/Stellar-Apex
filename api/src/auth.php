@@ -10,12 +10,16 @@ function issue_token(array $user): string {
         'uid'    => (int) $user['id'],
         'role'   => $user['role'],
         'entity' => $user['entity_id'],
+        // Password version: the token dies when the password changes.
+        'pv'     => (int) ($user['pw_changed_at'] ?? 0),
         'iat'    => time(),
         'exp'    => time() + $c['jwt_ttl'],
     ], $c['jwt_secret']);
 }
 
 // Returns the authenticated user row, or sends 401 and exits.
+// A session ends when the account is switched off, when its employee leaves,
+// or when its password changes (the token carries the password version).
 function require_auth(): array {
     $header = request_header('Authorization') ?? '';
     if (stripos($header, 'Bearer ') !== 0) json_error('Missing token', 401);
@@ -23,11 +27,27 @@ function require_auth(): array {
     $payload = jwt_verify($token, app_config()['jwt_secret']);
     if (!$payload) json_error('Invalid or expired token', 401);
 
-    $stmt = db()->prepare('SELECT id, email, name, role, entity_id, is_active FROM users WHERE id = ?');
+    $stmt = db()->prepare(
+        'SELECT u.id, u.email, u.name, u.role, u.entity_id, u.is_active, u.employee_id, u.pw_changed_at,
+                e.status AS emp_status, e.code AS emp_code
+         FROM users u LEFT JOIN employees e ON e.id = u.employee_id
+         WHERE u.id = ?'
+    );
     $stmt->execute([$payload['uid']]);
     $user = $stmt->fetch();
-    if (!$user || !$user['is_active']) json_error('Invalid session', 401);
+    if (!$user || !$user['is_active'] || $user['emp_status'] === 'exited') json_error('Invalid session', 401);
+    if ((int) ($payload['pv'] ?? 0) !== (int) ($user['pw_changed_at'] ?? 0)) json_error('Invalid session', 401);
     return $user;
+}
+
+/** The signed-in person as the web app sees them. */
+function user_to_api(array $user): array {
+    return [
+        'name'       => $user['name'],
+        'role'       => $user['role'],
+        'entity'     => $user['entity_id'],
+        'employeeId' => $user['employee_id'] ?? null,
+    ];
 }
 
 function require_role(array $user, string ...$roles): void {
