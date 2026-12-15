@@ -268,3 +268,94 @@ function reveal_field(array $row, string $field): ?string {
         default   => null,
     };
 }
+
+/* ---------- self-service edits (Employee accounts) ---------- */
+
+// What a person may change on their own record or a team member's. Job
+// details, the work email, the photo and salary stay with HR and admins.
+const SELF_EDITABLE = [
+    'name', 'gender', 'dob', 'bloodGroup', 'maritalStatus', 'personalEmail', 'mobile',
+    'aadhaar', 'pan', 'uan', 'esiNumber',
+    'address'          => ['line', 'city', 'state', 'pincode'],
+    'emergencyContact' => ['name', 'relation', 'phone'],
+    'bank'             => ['accountName', 'accountNumber', 'bankName', 'ifsc'],
+];
+// Never written to the audit trail in full.
+const AUDIT_HIDDEN_FIELDS = ['aadhaar', 'pan', 'bank.accountNumber'];
+
+/**
+ * Check and tidy a self-service edit. Returns the cleaned body, or an error
+ * string. Anything outside SELF_EDITABLE is refused rather than ignored, so a
+ * person is never told a change was saved when it was not.
+ */
+function self_edit_clean(array $body) {
+    $out = [];
+    $text = fn ($v, int $max) => mb_substr(trim(preg_replace('/\s+/u', ' ', (string) $v)), 0, $max);
+    foreach ($body as $key => $value) {
+        if (isset(SELF_EDITABLE[$key]) && is_array(SELF_EDITABLE[$key])) {
+            if (!is_array($value)) return "$key is not valid";
+            foreach ($value as $sub => $v) {
+                if (!in_array($sub, SELF_EDITABLE[$key], true)) return "You cannot change $key.$sub";
+                $out[$key][$sub] = $text($v, 255);
+            }
+            continue;
+        }
+        if (!in_array($key, SELF_EDITABLE, true)) return "You cannot change $key. Ask HR to update it.";
+        $out[$key] = $text($value, 160);
+    }
+    if (!$out) return 'Nothing to change';
+
+    if (array_key_exists('name', $out) && mb_strlen($out['name']) < 2) return 'Name is required';
+    if (!empty($out['personalEmail']) && !filter_var($out['personalEmail'], FILTER_VALIDATE_EMAIL)) return 'Personal email is not a valid address';
+    if (!empty($out['mobile']) && !preg_match('/^\+?[0-9][0-9 -]{8,16}$/', $out['mobile'])) return 'Mobile number is not valid';
+    if (!empty($out['aadhaar'])) {
+        $out['aadhaar'] = preg_replace('/[\s-]/', '', $out['aadhaar']);
+        if (!preg_match('/^[2-9]\d{11}$/', $out['aadhaar'])) return 'Aadhaar must be 12 digits';
+    }
+    if (!empty($out['pan'])) {
+        $out['pan'] = strtoupper($out['pan']);
+        if (!preg_match('/^[A-Z]{5}\d{4}[A-Z]$/', $out['pan'])) return 'PAN must look like ABCDE1234F';
+    }
+    if (!empty($out['uan']) && !preg_match('/^\d{12}$/', $out['uan'])) return 'UAN must be 12 digits';
+    if (!empty($out['esiNumber']) && !preg_match('/^\d{10,17}$/', $out['esiNumber'])) return 'ESI number must be 10 to 17 digits';
+    if (!empty($out['address']['pincode']) && !preg_match('/^\d{6}$/', $out['address']['pincode'])) return 'Pincode must be 6 digits';
+    if (!empty($out['emergencyContact']['phone']) && !preg_match('/^\+?[0-9][0-9 -]{8,16}$/', $out['emergencyContact']['phone'])) return 'Emergency contact phone is not valid';
+    if (!empty($out['bank']['accountNumber'])) {
+        $out['bank']['accountNumber'] = preg_replace('/\s/', '', $out['bank']['accountNumber']);
+        if (!preg_match('/^\d{6,20}$/', $out['bank']['accountNumber'])) return 'Bank account number must be 6 to 20 digits';
+    }
+    if (!empty($out['bank']['ifsc'])) {
+        $out['bank']['ifsc'] = strtoupper($out['bank']['ifsc']);
+        if (!preg_match('/^[A-Z]{4}0[A-Z0-9]{6}$/', $out['bank']['ifsc'])) return 'IFSC must look like SBIN0001234';
+    }
+    return $out;
+}
+
+/**
+ * What an edit actually changed, for the audit trail: field => [before, after].
+ * $before / $after are records in API shape with sensitive values in clear;
+ * those are reported as changed without their values.
+ */
+function edit_changes(array $before, array $after, array $body): array {
+    $changes = [];
+    $note = function (string $field, $old, $new) use (&$changes): void {
+        if (is_array($old) || is_array($new)) {
+            if ($old != $new) $changes[$field] = ['(changed)', '(changed)'];
+            return;
+        }
+        $old = ($old === null || $old === '') ? null : (string) $old;
+        $new = ($new === null || $new === '') ? null : (string) $new;
+        if ($old === $new) return;
+        $changes[$field] = in_array($field, AUDIT_HIDDEN_FIELDS, true)
+            ? ['(hidden)', '(hidden)']
+            : [$old === null ? null : mb_substr($old, 0, 80), $new === null ? null : mb_substr($new, 0, 80)];
+    };
+    foreach ($body as $key => $value) {
+        if (is_array($value)) {
+            foreach ($value as $sub => $_) $note("$key.$sub", $before[$key][$sub] ?? null, $after[$key][$sub] ?? null);
+        } else {
+            $note($key, $before[$key] ?? null, $after[$key] ?? null);
+        }
+    }
+    return $changes;
+}

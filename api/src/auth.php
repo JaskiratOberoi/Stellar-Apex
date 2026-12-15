@@ -31,9 +31,55 @@ function enforce_self_scope(array $user): void {
         ($own && $method === 'GET' && $path === "/employees/$own") ||
         ($own && $method === 'POST' && $path === "/employees/$own/reveal");
     if ($allowed) return;
+    // Self-service: the same person may also open and edit their own record and
+    // the records of everyone below them in the reporting line, and manage
+    // those records' documents.
+    $n = count($seg);
+    if (self_service_ready() && $n >= 2 && $seg[0] === 'employees' && self_can_reach($user, $seg[1])) {
+        $sub = $seg[2] ?? null;
+        $reach =
+            ($n === 2 && in_array($method, ['GET', 'PUT'], true)) ||
+            ($n === 3 && $sub === 'reveal' && $method === 'POST') ||
+            ($n === 3 && $sub === 'documents' && in_array($method, ['GET', 'POST'], true)) ||
+            ($n === 5 && $sub === 'documents' && $seg[4] === 'file' && $method === 'GET');
+        if ($reach) return;
+    }
     // Someone else's record reads as missing, like a record in another entity.
     if ($method === 'GET' && count($seg) === 2 && $seg[0] === 'employees') json_error('Not found', 404);
     json_error('Forbidden', 403);
+}
+
+/** Self-service editing switches on with its tables (migration 13). */
+function self_service_ready(): bool {
+    return function_exists('table_exists') && table_exists('employee_documents');
+}
+
+/**
+ * The records an Employee account may open: its own, then everyone below it
+ * in the reporting line (direct reports, their reports, and so on).
+ */
+function self_reach(array $user): array {
+    static $cache = [];
+    $own = $user['employee_id'] ?? null;
+    if (!$own) return [];
+    if (isset($cache[$own])) return $cache[$own];
+    $stmt = db()->prepare('SELECT id, reports_to FROM employees WHERE entity_id = ? AND reports_to IS NOT NULL');
+    $stmt->execute([$user['entity_id']]);
+    $children = [];
+    foreach ($stmt->fetchAll() as $r) $children[$r['reports_to']][] = $r['id'];
+    $seen = [$own => true];
+    $queue = [$own];
+    while ($queue) {
+        $id = array_shift($queue);
+        foreach ($children[$id] ?? [] as $c) {
+            if (!isset($seen[$c])) { $seen[$c] = true; $queue[] = $c; }
+        }
+    }
+    return $cache[$own] = array_keys($seen);
+}
+
+function self_can_reach(array $user, ?string $employeeId): bool {
+    return $employeeId !== null && in_array($employeeId, self_reach($user), true);
 }
 
 function issue_token(array $user): string {
@@ -80,6 +126,8 @@ function user_to_api(array $user): array {
         'role'       => $user['role'],
         'entity'     => $user['entity_id'],
         'employeeId' => $user['employee_id'] ?? null,
+        // Documents and self-service editing are available (migration 13 applied).
+        'selfService' => self_service_ready(),
     ];
 }
 

@@ -65,3 +65,40 @@ export async function apiFetch(path, { method = 'GET', body, entity } = {}) {
   }
   return data
 }
+
+/* Same headers as apiFetch, without a JSON content type. */
+function authHeaders(entity) {
+  const headers = {}
+  const token = getToken()
+  if (token) headers.Authorization = `Bearer ${token}`
+  const activeEntity = entity ?? getChosenEntity()
+  if (activeEntity) headers['X-Entity'] = activeEntity
+  return headers
+}
+
+async function failFrom(res) {
+  if (res.status === 401) clearToken()
+  let msg = `Request failed (${res.status})`
+  try {
+    const data = await res.json()
+    if (data?.error) msg = data.error
+  } catch {
+    // Not JSON: a proxy or server limit answered. Say what usually causes it.
+    if (res.status === 413) msg = 'That file is too large'
+  }
+  return new ApiError(res.status, msg)
+}
+
+/** POST a FormData body (file uploads). Returns the parsed JSON reply. */
+export async function apiUpload(path, formData, { entity } = {}) {
+  const res = await fetch(`${BASE}${path}`, { method: 'POST', headers: authHeaders(entity), body: formData })
+  if (!res.ok) throw await failFrom(res)
+  return res.json()
+}
+
+/** GET a file behind the sign-in. Returns a Blob the caller can open or show. */
+export async function apiBlob(path, { entity } = {}) {
+  const res = await fetch(`${BASE}${path}`, { headers: authHeaders(entity) })
+  if (!res.ok) throw await failFrom(res)
+  return res.blob()
+}

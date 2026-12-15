@@ -40,6 +40,8 @@ import {
 import OrgRelations from '../components/OrgRelations'
 import { Compensation } from '../components/SalaryStructure'
 import PortalAccess from '../components/PortalAccess'
+import SelfEdit from '../components/SelfEdit'
+import EmployeeDocuments from '../components/EmployeeDocuments'
 import { Button, SkeletonRows, Tabs } from '../components/kit'
 import { useReference } from '../store/ReferenceStore'
 import { useAuth } from '../store/AuthContext'
@@ -126,9 +128,13 @@ export default function Profile() {
   const { headOffice } = useReference()
   const { user } = useAuth()
   const [tab, setTab] = useState('overview')
+  const [editing, setEditing] = useState(false)
   const staff = canEdit(user)
   const admin = isAdmin(user)
   const selfOnly = isSelfOnly(user)
+  // An Employee account looking at its own record, or at someone in its team.
+  const own = selfOnly && id === user.employeeId
+  const selfService = !!user?.selfService
 
   const e = byId(id)
 
@@ -149,10 +155,14 @@ export default function Profile() {
     return (
       <div className="max-w-3xl mx-auto text-center py-20">
         <p className="font-display text-lg font-bold tracking-tight">
-          {selfOnly ? 'Your profile is not set up yet' : 'Employee not found'}
+          {own ? 'Your profile is not set up yet' : 'Employee not found'}
         </p>
-        {selfOnly ? (
+        {own ? (
           <p className="text-[13px] text-ink-faint mt-2">Ask HR to check that your login is attached to your employee record.</p>
+        ) : selfOnly ? (
+          <Link to="/team" className="text-accent-text text-[13px] font-medium mt-2 inline-block">
+            ← Back to My team
+          </Link>
         ) : (
           <Link to="/people" className="text-accent-text text-[13px] font-medium mt-2 inline-block">
             ← Back to People
@@ -167,12 +177,12 @@ export default function Profile() {
 
   return (
     <div className="max-w-6xl mx-auto">
-      {!selfOnly && (
+      {!own && (
         <button
-          onClick={() => navigate('/people')}
+          onClick={() => navigate(selfOnly ? '/team' : '/people')}
           className="inline-flex items-center gap-1.5 text-[13px] font-medium text-ink-faint hover:text-ink transition-colors mb-4 cursor-pointer"
         >
-          <ArrowLeft size={14} /> People
+          <ArrowLeft size={14} /> {selfOnly ? 'My team' : 'People'}
         </button>
       )}
 
@@ -238,6 +248,11 @@ export default function Profile() {
                   Edit
                 </Button>
               )}
+              {selfOnly && selfService && (
+                <Button variant="secondary" icon={PencilSimple} onClick={() => setEditing(true)} className="h-[38px]">
+                  {own ? 'Update details' : 'Update'}
+                </Button>
+              )}
             </div>
           </div>
         </div>
@@ -272,7 +287,7 @@ export default function Profile() {
                 <FieldRow label="Address">
                   {e.address ? (
                     <span className="block max-w-52 text-right">
-                      {e.address.line}, {e.address.city}, {e.address.state} {e.address.pincode}
+                      {[e.address.line, e.address.city, [e.address.state, e.address.pincode].filter(Boolean).join(' ')].filter(Boolean).join(', ')}
                     </span>
                   ) : (
                     '—'
@@ -396,7 +411,11 @@ export default function Profile() {
 
         {tab === 'access' && admin && <PortalAccess key={e.id} employee={e} />}
 
-        {tab === 'documents' && (
+        {tab === 'documents' && selfService && (
+          <EmployeeDocuments key={e.id} employee={e} canUpload={staff || selfOnly} needReason={selfOnly} />
+        )}
+
+        {tab === 'documents' && !selfService && (
           <SectionCard title="Document checklist" className="lg:col-span-3">
             <p className="text-[12px] text-ink-faint -mt-1 mb-3">
               Identity and bank details are read from this record. Other documents have no upload yet, so they are not tracked.
@@ -429,6 +448,8 @@ export default function Profile() {
         )}
       </motion.div>
       </AnimatePresence>
+
+      {selfOnly && selfService && <SelfEdit open={editing} employee={e} own={own} onClose={() => setEditing(false)} />}
     </div>
   )
 }

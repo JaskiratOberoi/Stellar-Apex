@@ -143,3 +143,16 @@ export const fmtStamp = (ts) => {
   const d = new Date(ts.replace(' ', 'T') + 'Z')
   return Number.isNaN(d.getTime()) ? '—' : d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
 }
+
+/* Server time ('YYYY-MM-DD HH:MM:SS', UTC) as a local date and time. */
+export const fmtWhen = (ts) => {
+  const d = new Date(String(ts).replace(' ', 'T') + 'Z')
+  return Number.isNaN(d.getTime())
+    ? '—'
+    : d.toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })
+}
+
+export const fmtBytes = (n) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1).replace(/\.0$/, '')} MB` : `${Math.max(1, Math.round(n / 1024))} KB`)
+
+/* The shortest reason the server accepts for an Employee's edit or upload. */
+export const REASON_MIN = 5

@@ -9,7 +9,7 @@ import { Banner, Button, ConfirmDialog, Dialog, Field, Select, SkeletonRows, Tex
 const ROLE_INFO = {
   employee: {
     label: 'Employee',
-    can: 'Sees only their own profile: personal, job, statutory and bank details. Nobody else’s record, no salary, no edits.',
+    can: 'Sees their own profile and the people who report up to them. Can update personal, ID and bank details and upload documents, giving a reason each time. No job details, no salary.',
   },
   entity_admin: {
     label: 'Admin',

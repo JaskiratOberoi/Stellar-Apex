@@ -7,6 +7,7 @@ import {
   IdentificationCard,
   Key,
   List,
+  ListMagnifyingGlass,
   MagnifyingGlass,
   Plus,
   ShieldCheck,
@@ -23,6 +24,7 @@ import { canEdit, cx, isSelfOnly } from '../lib/utils'
 import { DUR, EASE_IN, EASE_OUT, spring } from '../lib/motion'
 import { HoldEntity, useEntity } from '../store/EntityContext'
 import { useAuth } from '../store/AuthContext'
+import { useEmployees } from '../store/EmployeeStore'
 import { ENTITY_MARK } from './logos'
 import { Button, Skeleton } from './kit'
 import PortalPicker from '../pages/PortalPicker'
@@ -37,6 +39,7 @@ const NAV = [
   { to: '/attendance', label: 'Attendance', icon: CalendarCheck },
   { to: '/payroll', label: 'Payroll', icon: Wallet, staff: true },
   { to: '/documents', label: 'Documents', icon: Files },
+  { to: '/audit', label: 'Audit trail', icon: ListMagnifyingGlass, superAdmin: true },
 ]
 
 const ROLE_LABEL = {
@@ -53,10 +56,15 @@ function Rail({ onNavigate, layoutId }) {
   const [pwOpen, setPwOpen] = useState(false)
   const Mark = ENTITY_MARK[entity.hue]
   const staff = canEdit(user)
-  // An Employee account has one page: its own profile.
+  const { employees } = useEmployees()
+  // An Employee account has its own profile and, if anyone reports up to it,
+  // its team. The audit trail is the Super Admin's alone.
   const nav = isSelfOnly(user)
-    ? [{ to: `/people/${user.employeeId || 'me'}`, label: 'My profile', icon: User }]
-    : NAV.filter((n) => !n.staff || staff)
+    ? [
+        { to: `/people/${user.employeeId || 'me'}`, label: 'My profile', icon: User },
+        ...(employees.some((e) => e.id !== user.employeeId) ? [{ to: '/team', label: 'My team', icon: UsersThree }] : []),
+      ]
+    : NAV.filter((n) => (!n.staff || staff) && (!n.superAdmin || user.role === 'super_admin'))
 
   return (
     <div className="relative flex flex-col h-full overflow-hidden">
@@ -216,9 +224,14 @@ function Shell() {
     return () => document.removeEventListener('keydown', onKey)
   }, [mobileNav])
 
-  // An Employee account is kept on its own profile, whatever address is typed.
+  // An Employee account is kept on its own profile, its team list and its
+  // team's profiles, whatever address is typed. (The server decides who is in
+  // the team; a profile outside it simply reads as not found.)
   const ownPath = isSelfOnly(user) ? `/people/${user.employeeId || 'me'}` : null
-  if (ownPath && location.pathname !== ownPath) return <Navigate to={ownPath} replace />
+  const allowedForSelf = location.pathname === '/team' || /^\/people\/[^/]+$/.test(location.pathname)
+  if (ownPath && !(allowedForSelf && location.pathname !== '/people/new')) return <Navigate to={ownPath} replace />
+  // The audit trail is for the Super Admin only.
+  if (location.pathname === '/audit' && user.role !== 'super_admin') return <Navigate to="/people" replace />
 
   return (
     <motion.div

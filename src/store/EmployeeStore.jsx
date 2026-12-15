@@ -82,6 +82,13 @@ export function EmployeeProvider({ children }) {
         setEmployees((prev) => prev.map((e) => (e.id === updated.id ? updated : e)))
         return updated
       },
+      // A partial edit: only the fields given (plus a reason, for an Employee
+      // account). The server answers with the whole record.
+      patchEmployee: async (id, body) => {
+        const updated = await apiFetch(`/employees/${id}`, { method: 'PUT', body, entity: entityId })
+        setEmployees((prev) => prev.map((e) => (e.id === updated.id ? updated : e)))
+        return updated
+      },
       // Audited, role-gated full-value fetch for a sensitive field.
       reveal: async (id, field) => {
         const { value } = await apiFetch(`/employees/${id}/reveal`, {

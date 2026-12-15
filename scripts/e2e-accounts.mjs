@@ -181,7 +181,9 @@ check('a Noble employee reads as missing', (await S('GET', `/employees/${e2.id}`
 r = await S('POST', `/employees/${a1.id}/reveal`, { field: 'pan' })
 check('can open their own PAN', r.status === 200 && 'value' in r.data, st(r))
 check('cannot open a colleague’s', (await S('POST', `/employees/${a2.id}/reveal`, { field: 'pan' })).status === 403)
-check('cannot edit themselves', (await S('PUT', `/employees/${a1.id}`, { mobile: '9999999999' })).status === 403)
+// Self-service (migration 13): an edit needs a reason, and job details stay with HR. See e2e-selfservice.mjs.
+check('cannot edit themselves without a reason', (await S('PUT', `/employees/${a1.id}`, { mobile: '9999999999' })).status === 422)
+check('cannot change their own job details', (await S('PUT', `/employees/${a1.id}`, { designation: 'Director', reason: 'Testing the limits' })).status === 422)
 check('cannot add an employee', (await S('POST', '/employees', { name: 'X' })).status === 403)
 check('cannot delete', (await S('DELETE', `/employees/${a2.id}`)).status === 403)
 for (const p of ['/attendance?period=2031-03', '/holidays?year=2031', '/salary-structures', '/onboarding', `/employees/${a1.id}/account`, `/employees/${a1.id}/salary`, '/payroll/runs', '/payroll/runs/2031-03', '/org/departments']) {

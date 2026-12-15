@@ -20,6 +20,8 @@ import Payslips from './pages/Payslips'
 import Documents from './pages/Documents'
 import Onboard from './pages/Onboard'
 import OnboardingQueue from './pages/OnboardingQueue'
+import Team from './pages/Team'
+import AuditTrail from './pages/AuditTrail'
 
 const router = createBrowserRouter([
   // PUBLIC: field onboarding form — deliberately outside the auth-gated shell.
@@ -42,6 +44,8 @@ const router = createBrowserRouter([
       { path: '/payroll/:period/payslips', element: <Payslips /> },
       { path: '/payroll/:period/payslips/:lineId', element: <Payslips /> },
       { path: '/documents', element: <Documents /> },
+      { path: '/team', element: <Team /> },
+      { path: '/audit', element: <AuditTrail /> },
       { path: '*', element: <Navigate to="/people" replace /> },
     ],
   },

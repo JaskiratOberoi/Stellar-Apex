@@ -13,6 +13,7 @@ require_once __DIR__ . '/src/org.php';
 require_once __DIR__ . '/src/attendance.php';
 require_once __DIR__ . '/src/payroll.php';
 require_once __DIR__ . '/src/accounts.php';
+require_once __DIR__ . '/src/documents.php';
 
 set_exception_handler(function (Throwable $e) {
     error_log('[api] ' . $e->getMessage());
@@ -232,15 +233,22 @@ route_onboarding_actions($method, $path, $segments);
 route_attendance($method, $path, $segments);
 route_payroll($method, $path, $segments);
 route_accounts($method, $path, $segments);
+route_documents($method, $path, $segments);
+route_audit($method, $path, $segments);
 
 // ---- /employees ----
 if ($path === '/employees' && $method === 'GET') {
     $user = require_auth();
     $entityId = resolve_entity($user);
     if ($user['role'] === SELF_ROLE) {
-        // An Employee account's roster is itself.
-        $own = $user['employee_id'] ? get_row($entityId, $user['employee_id']) : null;
-        json_response($own ? [self_row_to_api($own)] : []);
+        // An Employee account's roster is itself, then (with self-service on)
+        // everyone below it in the reporting line.
+        $ids = self_service_ready() ? self_reach($user) : array_filter([$user['employee_id']]);
+        $roster = [];
+        foreach ($ids as $rid) {
+            if ($r = get_row($entityId, $rid)) $roster[] = self_row_to_api($r);
+        }
+        json_response($roster);
     }
     json_response(list_employees($entityId, [
         'status'     => $_GET['status'] ?? null,
@@ -273,7 +281,9 @@ if (count($segments) >= 2 && $segments[0] === 'employees') {
         $user = require_auth();
         // Staff, or the person themselves (an Employee account never gets past
         // require_auth() for anyone else's record).
-        $ownRecord = $user['role'] === SELF_ROLE && $id === $user['employee_id'];
+        // Own record, or a team member's once self-service is on.
+        $ownRecord = $user['role'] === SELF_ROLE
+            && ($id === $user['employee_id'] || (self_service_ready() && self_can_reach($user, $id)));
         if (!$ownRecord) require_role($user, 'super_admin', 'entity_admin', 'entity_hr');
         $entityId = resolve_entity($user);
         $field = json_body()['field'] ?? '';
@@ -281,7 +291,7 @@ if (count($segments) >= 2 && $segments[0] === 'employees') {
         $row = get_row($entityId, $id);
         if (!$row) json_error('Not found', 404);
         $value = reveal_field($row, $field);
-        audit((int) $user['id'], $entityId, $id, "reveal_$field", $field);
+        audit((int) $user['id'], $entityId, $id, "reveal_$field", $field, ['by' => actor_relation($user, $id)]);
         json_response(['field' => $field, 'value' => $value]);
     }
 
@@ -290,16 +300,30 @@ if (count($segments) >= 2 && $segments[0] === 'employees') {
         $entityId = resolve_entity($user);
         $row = get_row($entityId, $id);
         if (!$row) json_error('Not found', 404); // cross-entity => 404, never 403
+        if ($user['role'] === SELF_ROLE && $id !== $user['employee_id']) {
+            audit((int) $user['id'], $entityId, $id, 'profile_view', null, ['by' => 'manager']);
+        }
         json_response($user['role'] === SELF_ROLE ? self_row_to_api($row) : row_to_api($row));
     }
 
     if ($sub === null && $method === 'PUT') {
         $user = require_auth();
-        require_role($user, 'super_admin', 'entity_admin', 'entity_hr');
+        // Staff edit anything. An Employee account edits personal details on
+        // its own record or a team member's, and must say why.
+        $selfRole = $user['role'] === SELF_ROLE;
+        if (!$selfRole) require_role($user, 'super_admin', 'entity_admin', 'entity_hr');
         $entityId = resolve_entity($user);
         $existing = get_row($entityId, $id);
         if (!$existing) json_error('Not found', 404);
         $body = json_body();
+        $reason = clean_reason($body['reason'] ?? '');
+        unset($body['reason']);
+        if ($selfRole) {
+            $clean = self_edit_clean($body);
+            if (is_string($clean)) json_error($clean, 422);
+            $body = $clean;
+            if (mb_strlen($reason) < REASON_MIN) json_error('Give a reason for this change (at least ' . REASON_MIN . ' characters)', 422);
+        }
         if ($err = validate_employee($body, $entityId, true, $id)) json_error($err, 422);
         // Merge over existing IN CLEARTEXT so a partial PUT preserves omitted
         // sensitive fields (row_to_api alone would carry masks).
@@ -310,10 +334,17 @@ if (count($segments) >= 2 && $segments[0] === 'employees') {
                 $merged[$grp] = array_merge($base[$grp] ?? [], $body[$grp]);
             }
         }
+        $changes = edit_changes($base, $merged, $body);
+        if ($selfRole && !$changes) json_error('Nothing was changed', 422);
         $updated = update_employee($entityId, $id, $merged);
         remember_designation($entityId, $merged['designation'] ?? null);
-        audit((int) $user['id'], $entityId, $id, 'update', null, ['fields' => array_keys($body)]);
-        json_response($updated);
+        audit((int) $user['id'], $entityId, $id, 'update', null, array_filter([
+            'fields'  => array_keys($body),
+            'changes' => $changes ?: null,
+            'reason'  => $reason ?: null,
+            'by'      => actor_relation($user, $id),
+        ], fn ($v) => $v !== null));
+        json_response($selfRole ? self_row_to_api(get_row($entityId, $id)) : $updated);
     }
 
     if ($sub === null && $method === 'DELETE') {
